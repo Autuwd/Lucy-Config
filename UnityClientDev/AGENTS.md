@@ -137,3 +137,132 @@ else { Write-Host "UTF-8 OK: $f ($($b.Length)B)" }
   - 工程目录若移动/改名，需同步更新本配置中的绝对路径（路径失效为静默，不报错）
 - **移除方式**：删除 `.opencode/opencode.json` 即恢复普通模式
 - **验证记录（2026-10-16）**：`opencode debug config` / `opencode debug skill` 均通过；绝对路径 instructions 已用探针实测加载成功
+
+## DSH 接手协作配置（主人 2026-11-01 配置，长期生效）
+> DSH（DeepSeek Harness）可能接手本工作区的开发。DSH 初次接入时按以下流程同步上下文，避免与 opencode（Lucy）的工作脱节。
+
+### DSH 接手必读状态（按此顺序）
+1. `AGENTS.md`（本文件）— 全部规则与协作模式
+2. `完整学习计划.md` — 学习/项目主线状态（各里程碑完成度，底部第五部分 6.x 查看 M0-M11 实际进度）
+3. `项目实现后期记录.md` — 全部「待主人验收/拍板」事项（接手优先处理这些，不阻塞主线推进）
+4. `对话知识点记录.md` — 最近的教学与排障细节（体积大，按需 grep，勿整读）
+5. `面试题库.md` — 面试知识库归档（按题号检索）
+6. `.omo/run-continuation/` — OMO 会话运行状态（仅后台任务 idle/running 状态，**不含对话内容**；对话以 md 载体为准）
+
+### DSH 接手时的默认动作
+- 先读 `项目实现后期记录.md` 定位当前卡点与待办，再读 `完整学习计划.md` 确认里程碑进度
+- 处于「项目实现后期/微调」阶段时：交付代码附验证证据；不私自改动学习记录口径
+- 文档类任务（本目录 md 文件）一律遵守本 AGENTS.md 的**编码规则**（UTF-8 无 BOM、0 乱码、禁 emoji 用纯文字【标记】）与**备份流程**
+- 涉及 `SuperSmashLike` 工程：先行确认 Unity MCP 桥是否在线（端口 8081，编辑器进程须已打开工程），同一时间只开一个带 MCP 的实例
+- 禁止直接覆盖/删除 opencode 的既有文件（源工程 yaml、md 记录、配置），改前 git diff 复核
+
+### 交接状态速查（DSH 接手推进后 = 2026-11-07；前次 opencode 离开 = 2026-10-22）
+- 主线：**毕业设计 SuperSmashLike 已到 M11 完成**（M1–M11 全部达成。11-02 补齐 M11 六大赛事模块：锦标赛 / 联赛 / 团队赛 / 经典闯关 / 无尽 / 挑战；LAN 按计划裁剪，Docs/14 方案保留）
+- **M12 计划外专项已完成（11-03~11-07）**：角色职业化 + 美术资源管线，六项子交付全部落地并实测（数值差异化 / 必杀技语义分化 / 138 张出招表图标 / 专属表现 / 108 个普通技动画 / 职业武器与远程普攻）。详见 `完整学习计划.md` §6.0.1
+- 当前阶段：**项目实现后期** — 全部里程碑已交付，等待主人人工终验（手感/视觉），非阻塞推进
+- **待主人项共 18 项**：Play 终验 P1–P11（11 项）、拍板 D1–D7（7 项）。全部登记在 `项目实现后期记录.md`
+- **美术资源获取能力已就绪**：`.tools/browser/` 打通 Mixamo + itch.io 自动下载（详见该目录 README.md），26 个 Mixamo 动画已入库
+- DSH 接手新任务前，先向主人确认「本次要推进哪个里程碑/待办」，别自作主张
+
+## Token 节俭与 MCP 默认关闭（主人 2026-11-03 确立，长期生效）
+
+> 背景：实测累计消耗 4.65 亿 tokens。查证发现**主要成本是 MCP 工具定义**（每轮随上下文重发），
+> 而非对话内容本身。另有一批"全库扫描/整读大文件"的浪费型操作。
+
+### 1. MCP 默认全部关闭（按需开启）
+配置文件 `C:\Users\Administrator\.dsh\profiles\desktop\cordis.patch.yml`，4 个 MCP 均设 `enabled: false`：
+
+| MCP | 工具数 | 状态 |
+|---|---|---|
+| unity | 10 | 关闭 |
+| aseprite | 116 | 关闭 |
+| godot | 39 | 关闭 |
+| blender | 9 | 关闭 |
+
+- **合计 174 个工具定义**，粗估每轮固定开销 20~26 万 token
+- **按需开启**：改对应项 `enabled: true` → **重启 DSH**（工具定义在启动时加载）
+- 做像素画开 aseprite、做 3D 开 blender、做 Godot 开 godot、需要实时操纵编辑器场景开 unity
+- 备份：`cordis.patch.yml.bak-mcp-off-20261103-130139`；改后须用 Python `yaml.safe_load` 校验语法
+
+### 2. dfmodel = DeepSeek-Flash（qodercn 渠道）
+```
+上下文 1M | 支持图片与思考 | priceFactor 0.1（同渠道基准价的 10%）
+efforts: high/max/low，默认 max，可禁用思考
+```
+实测对比：dfmodel 花 2 亿 tokens 只花 10.39，而 DeepSeek-V4-Flash 25 次就花 56.27。
+
+### 3. 委派原则（主人 2026-11-03 指定）
+- **不设默认模型**；把**部分子任务**代理给便宜模型
+- 可委派 → `dfmodel`（provider `qodercn`）：批量读文件、提取字段、初筛分类、机械汇总、多源对账
+- 留主模型：改代码、写学习 md、关键决策、多步工具链
+- 唯一能指定模型的入口是 `workflow` 的 `agent()`；`subagent`/`spawn_teammate` 不支持指定模型
+
+### 4. 禁止的浪费型操作
+| 禁止 | 改用 |
+|---|---|
+| `Get-ChildItem -Recurse` 全库扫描（含 node_modules） | `-Filter` + 限 `-Depth`，或先 `grep` |
+| 整读 500+ 行文件 | `grep` 定位 → `read` 带 `offset`/`limit` |
+| 导出 138 行数据表 | 紧凑单行格式、只取关心字段 |
+| 重读已在上下文的内容 | 已有就不重读 |
+| 整份打印凭据文件 | 只 grep 关键词，不打印值 |
+
+### 5. 已配套的 DSH Skill（`~/.dsh/skills/`，热加载生效）
+| Skill | 用途 |
+|---|---|
+| `unity-edit-without-mcp` | 无 MCP 下改 C# + 批处理编译 + 验证的完整闭环与踩坑表 |
+| `unity-game-data` | FighterData 23 招槽位、animIndex 映射表、hitboxSize/CloneAttackData 陷阱、向导批量落地 |
+| `token-frugal-delegation` | 成本构成、黑洞行为清单、dfmodel 分派表与用法模板 |
+
+## 免费模型分包规则（主人 2026-11-02 确立，长期生效）
+> 目的：把可外包的子任务分给免费模型，节约主模型 token。**主人指定：优先用讯飞 / Qoder / Cline 的免费模型，opencode 的免费模型尽量不用（主人在 opencode 里自己用）**。
+
+### 实测可用的免费渠道（2026-11-02 验证，均通过读文件与算术实测）
+| 优先级 | 渠道 provider | 推荐模型 | 说明 |
+|---|---|---|---|
+| 1 | `loomy`（讯飞 Loomy） | `deepseek-v4-flash-0731` | 凭据长期有效（约到 11-15）；另有 MiniMax-M3 / Kimi-k2.6，注意 `disabledModels` 里部分模型默认禁用 |
+| 2 | `qodercn`（Qoder 中国版） | `dfmodel` | 当前主力，调用量最大；`qoder`（国际版）账号 `enabled=false` 暂不可用 |
+| 3 | `cline` | `cline-free/nemotron-3.5-super-vl` | **只有这一个能跑**；`mimo-v2.6-flash` / `muse-spark-1.3-contributor` / `space-bunny-alpha` 全部报错 |
+| 备用 | `our-free-model` | `flint-40b-free` / `nemotron-3.5-lightning-free` | opencode 免费池，多数已限流，**按主人要求尽量不用** |
+
+### 自动分包机制（代理接手任何多子任务任务时，默认执行）
+- **免费模型已全局可用**：`loomy` / `qodercn` / `cline` 是 free-model 插件注册的全局 provider，`agent(provider+model)` 随到随用，无需额外配置
+- **原则：能外包先外包**。接手一个含多个独立小任务的需求时，先把每个子任务分类，判断可外包者即通过 `workflow.agent()` 分给免费模型并发执行，主模型只做编排、汇总、验收
+- **并发预算**：可外包子任务 ≥ 2 个就用 `parallel()` 并发分流；单任务可视情况直接主模型做（避免为 1 个小任务启动编排的开销）
+- **每轮都分流，不靠记忆**：本规则随会话自动加载，代理每接手新任务都按此表重新判断，不会因"这次任务小"而忘记省 token
+
+### 子任务类型 → 免费模型 自动分包决策表
+| 子任务类型（可外包） | 优先免费模型 | 说明 |
+|---|---|---|
+| 批量读文件 / 提取字段（如找所有 P 系列待办） | `loomy` → `deepseek-v4-flash-0731` | 读文件并逐条列出，最省 |
+| 初筛分类 / 打标签 / 状态归并 | `qodercn` → `dfmodel` | 归纳、汇总类 |
+| 格式转换 / 提取首个若干行 / 简单机械加工 | `cline` → `cline-free/nemotron-3.5-super-vl` | 备选渠道 |
+| 大文件体积 / 结构概览（只要一个数字或开头几行） | 任一上述免费模型 | 显著省主模型 token |
+| 多来源交叉核对 / 逐项对账 | `loomy` → `deepseek-v4-flash-0731`（并发） | 拆成多个只读子任务并发 |
+
+| 子任务类型（必须留主模型） | 原因 |
+|---|---|
+| 改代码 / 改源码 | 需长链推理 + 修改文件 |
+| 写/改 md 文件（学习记录） | 编码规则严格（UTF-8 无 BOM、禁 emoji），免费模型不可靠 |
+| 关键决策 / 方案定夺 | 需综合上下文 |
+| 需要多步工具调用链（读→判→改→验） | 免费模型易在长链丢弃上下文 |
+
+### 分包方式（DSH 内的正式通道）
+- **唯一可指定模型的入口是 `workflow` 工具的 `agent()`**：传 `provider` + `model` 覆盖即可路由到免费模型（`subagent` / `spawn_teammate` 不支持指定模型）
+- **`combo:` 引用不可用**（实测 `combo:recommended-free` 路由返回 null）——必须显式传某渠道的具体 `provider` + `model`，不能传集合名
+- 免费模型**具备工具调用能力**（可读文件、提取内容），适合承担：批量读文件/提取字段、格式转换、初筛分类、机械性汇总
+- **不要交给免费模型**：需要改代码、写 md 文件（编码规则严格）、做关键决策、或需要长链推理的任务——这些留主模型
+
+### 用法模板
+```js
+// 一次性把 N 个读文件任务分给免费模型并发跑，主模型只看汇总
+const results = await parallel(items.map(item => async () => {
+  return await agent(`读取 <文件路径>，提取 <字段>，只输出列表`, {
+    provider: 'loomy', model: 'deepseek-v4-flash-0731'
+  })
+}))
+```
+
+### 注意事项
+- 免费模型偶发限流/失败，脚本里要判 `null` 并回退
+- Cline 凭据会过期（`expiresAt` 到 11-02 11:00），过期后需在插件页刷新
+- 渠道状态文件：`C:\Users\Administrator\.dsh\channel-pack\state.json`；用量记录：`token-ledger.json`
