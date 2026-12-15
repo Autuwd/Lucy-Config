@@ -1,20 +1,20 @@
 # SuperSmashLike 毕设答辩 + 面试手册
 
-> 版本：2026-11-30（M27 校验与文档重写后修订；工程代码已含 M25 选人页朝向 + M26 手机触屏改动，提交 `c61dd69f` 已推送）
+> 版本：2026-12-15（按当前工程代码重新核对后修订；工程 git HEAD `200ed67b`）
 > 用途：① 毕业设计答辩陈述与答辩问答；② 求职面试时用这个项目回答「你做过什么」。
-> 配套：同目录 `SuperSmashLike_架构与实现汇总.md`（1330 行，技术细节全在那份，本文只取「怎么讲」）。
-> 所有数字均来自工程实测（2026-11-29）：运行时 107 文件 / 35943 行，编辑器 68 文件 / 23020 行，合计 175 / 58963 行；4 场景 / 35 预制体 / 197 动画剪辑 / 6 角色 / 5 舞台 / 6 赛事模式。
+> 配套：同目录 `SuperSmashLike_架构与实现汇总.md`（1526 行，2026-12-15 校验版，技术细节全在那份，本文只取「怎么讲」）。
+> 所有数字均来自工程实测（2026-12-15）：运行时 140 文件 / 56293 行，编辑器 73 文件 / 24959 行，合计 213 / 81252 行；4 场景 / 41 预制体（Resources 另 18 个特效预制体）/ 197 动画剪辑（174.6MB）/ 6 角色 / 5 舞台 / 6 赛事模式；73 个编辑器向导。
 
 ---
 
 ## 一、这个项目的一句话标签（先给自己定位）
 
-**「一个数据驱动的 2D 平台格斗游戏引擎内核 + 6 种赛事模式 + 剧情层，用 68 个可重跑的编辑器向导把 5.9 万行代码维护成自洽状态。」**
+**「一个数据驱动的 2D 平台格斗游戏引擎内核 + 6 种赛事模式 + 剧情层，用 73 个可重跑的编辑器向导把 8.1 万行代码维护成自洽状态。」**
 
 三个关键词，任何时候都先抛这三个：
 1. **数据驱动**：加第 7 个角色不改引擎代码（改 SO 资产 + 跑向导）。
 2. **手感来自"动画事件驱动判定"**，不是代码写死的计时器。
-3. **工程化**：68 个向导 + 断言式验证，配置可重现。
+3. **工程化**：73 个向导 + 断言式验证，配置可重现。
 
 ---
 
@@ -22,13 +22,13 @@
 
 ### 2.1 30 秒版（电梯陈述 / 面试开场）
 
-> 我做了一个类《任天堂明星大乱斗》的 2D 平台格斗游戏，Unity 2022 + C#，一共 5.9 万行代码、6 个角色、5 张舞台、6 种赛事模式。核心是三层：**数据层**用 ScriptableObject 把所有角色数值和 23 个招式做成资产；**战斗内核**用 13 态状态机 + 判定框 + 击飞公式，判定由动画事件驱动；**外围**是 68 个编辑器向导，把配置变成可重跑的代码。我主要负责架构设计、战斗内核、AI 和工程化工具链。
+> 我做了一个类《任天堂明星大乱斗》的 2D 平台格斗游戏，Unity 2022 + C#，一共 8.1 万行代码（运行时 5.6 万 + 编辑器 2.5 万）、6 个角色、5 张舞台、6 种赛事模式。架构分四层：**数据层**用 ScriptableObject 把所有角色数值和 23 个招式做成资产；**战斗内核**用 13 态状态机 + 判定框 + 击飞公式，判定由动画事件驱动；**Core 编排层**管 9 态游戏流程、单场与赛事；外围是 73 个可重跑的编辑器向导和一套运行时 UI。我主要负责架构设计、战斗内核、AI 和工程化工具链。
 
 ### 2.2 2 分钟版（面试"讲讲你的项目"）
 
 > 这是一个 2D 平台格斗游戏，玩法对标《大乱斗》：把对手的伤害百分比打上去，然后用强攻击把他击飞出屏幕。
 >
-> **架构上分四层**：Data 层是 ScriptableObject，每个角色一份 `FighterData`，里面有体重、走速、23 个 `AttackData` 招式槽、皮肤和配色；Character 层是 `FighterController`（2670 行）+ `FighterStateMachine`（13 态）+ `CPUPlayer`（8 态 AI）；Combat 层是 `DamageSystem`（纯静态公式）+ `Hitbox` + `HitboxEventRelay`；Core 层是 `GameManager` 管 10 态游戏流程、`MatchManager` 管单场、`CompetitionManager` 管赛事。
+> **架构上分四层**：Data 层是 ScriptableObject，每个角色一份 `FighterData`，里面有体重、走速、23 个 `AttackData` 招式槽、皮肤和配色；Character 层是 `FighterController`（2706 行）+ `FighterStateMachine`（13 态）+ `CPUPlayer`（8 态 AI）；Combat 层是 `DamageSystem`（纯静态公式）+ `Hitbox` + `HitboxEventRelay` + `Projectile`；Core 层是 `GameManager` 管 9 态游戏流程、`MatchManager` 管单场、`CompetitionManager` 管赛事，另有回放与生涯存储。
 >
 > **三个我觉得值得讲的设计**：
 >
@@ -36,9 +36,9 @@
 >
 > 第二，**AI 不允许碰状态机内部**。`CPUPlayer` 只能调 `FighterController` 的 public 方法，产出"我想打哪一招"，走和玩家完全相同的 `TryAttack` 入口。这样 AI 无法做出玩家做不到的操作，也避免了两台状态机合并后 AI 绕过转换规则造出非法状态。
 >
-> 第三，**68 个编辑器向导**。6 个角色 × 23 招 × 每招的判定框/动画事件/图标，手工配是几千次点击且不可重现。向导把配置写成代码，可重跑、可断言（跑完打印 OK/FAIL），改完数值重跑就一致。
+> 第三，**73 个编辑器向导**。6 个角色 × 23 招 × 每招的判定框/动画事件/图标，手工配是几千次点击且不可重现。向导把配置写成代码，可重跑、可断言（跑完打印 OK/FAIL），改完数值重跑就一致。
 >
-> 现在项目到了交付后期，主线 M0–M27 全部完成，代码全量校验通过，正在做人工终验和文档沉淀。
+> 现在项目到了交付后期：M0–M27 主线全部完成，M28–M32 后期专项（终验修复、场景瘦身、手柄 UI、UI 重构等）已落地，正在做人工终验和文档沉淀。
 
 ### 2.3 5 分钟版（答辩陈述，见 §三）
 
@@ -50,7 +50,7 @@
 
 ### 第 1 页：封面 + 一句话定位
 
-> "我的毕业设计是一个 2D 平台格斗游戏，类《大乱斗》。5.9 万行代码，6 个角色，6 种赛事模式。"
+> "我的毕业设计是一个 2D 平台格斗游戏，类《大乱斗》。8.1 万行代码，6 个角色，6 种赛事模式。"
 
 ### 第 2 页：选题动机与目标
 
@@ -65,7 +65,7 @@
 - Data 层：所有可配置项（角色/招式/舞台/UI 主题）
 - Character/Combat：玩法内核
 - Core：流程编排（状态机、对局、赛事、存档）
-- UI：39 个面板，只发请求不改数据
+- UI：67 个界面脚本，只发请求不改数据
 
 强调：**依赖是单向的，数据层不反向引用运行时**。
 
@@ -105,7 +105,7 @@
 6 种模式：
 - 锦标赛：4/8/16 人单败淘汰，自动轮空
 - 联赛：单循环圆桌轮转，积分 + 三级 tiebreaker
-- 团队赛：2v2，队伍免伤
+- 团队赛：2v2，队伍免伤；另有 12-13/12-14 接入的三队赛会制与 BO3 系列赛结算
 - 闯关：8 关 + 2 Boss，S/A/B/C 评级，杀戮尖塔式地图
 - 无尽：波次递增
 - 挑战：8 条独立挑战
@@ -119,7 +119,7 @@
 - 皮肤（模型级替换）vs 配色（材质级替换）的区分
 - **结论：加第 7 个角色 = 建一份 FighterData + 跑向导，引擎代码 0 改动**
 
-### 第 9 页：工程化 —— 68 个编辑器向导
+### 第 9 页：工程化 —— 73 个编辑器向导
 
 - 为什么需要：几千次点击 + 不可重现
 - 三层结构：MenuItem → 静态入口（可批处理）→ 核心逻辑（改资产 + 断言）
@@ -138,16 +138,16 @@
 
 ### 第 11 页：不足与展望（诚实，评委最看重）
 
-- `FighterController` 2670 行，六类职责耦合太重 → 下一步拆分
+- `FighterController` 2706 行，六类职责耦合太重 → 下一步拆分
 - 核心算法零单测 → `DamageSystem` / `TournamentBracket` / `LeagueScheduler` 都是无 Unity 依赖的纯逻辑，最适合补 NUnit
-- 动画全量打包 138 MB → 改 Addressables
+- 动画全量打包 174.6 MB（197 个剪辑）→ 改 Addressables
 - 局域网联机主动裁剪（方案文档保留）
 
-**收尾一句**："这个项目最大的收获不是做完了一个游戏，而是知道了**怎么让一个 5.9 万行的项目在三个月里保持自洽**——答案是数据驱动 + 可重跑的工具链 + 断言式验证。"
+**收尾一句**："这个项目最大的收获不是做完了一个游戏，而是知道了**怎么让一个 8.1 万行的项目在三个月里保持自洽**——答案是数据驱动 + 可重跑的工具链 + 断言式验证。"
 
 ---
 
-## 四、答辩预期问题（高频 40 问，按可能性排序）
+## 四、答辩预期问题（高频问答，按可能性排序）
 
 ### 4.1 必被问的（准备到能脱口而出）
 
@@ -174,9 +174,9 @@
 **Q6：13 个状态够用吗？为什么没有"死亡动画"状态？**
 > Dead 状态在，死亡动画由 Dead 状态触发播放。没有单独"被投掷"状态，因为投掷期间被抓方是 `Grabbed`，落地后转 `Knockback`。
 
-**Q7：为什么 `AttackData` 要克隆？**
-> 它是 class，`FighterData` 里的实例是 SO 资产的共享引用。蓄力时要把伤害乘 1.25，如果直接改，退出 Play 后资产被永久改掉（Editor 里不会回滚）。克隆一份改副本，资产不动。
-> 代价是每次攻击 new 一个对象（GC）。取舍：攻击频率远低于每帧，可接受；如果要极致零 GC，可以预分配 23 个运行期槽位。
+**Q7：为什么 `AttackData` 要克隆？哪些路径克隆？**
+> 它是 class，`FighterData` 里的实例是 SO 资产的共享引用。**普通 `TryAttack` 不克隆**，只把引用广播给 Hitbox，运行期不修改字段；只有蓄力要改伤害/击飞倍率时，`TrySpecial` 的蓄力分支和 `ReleaseCharge` 才克隆一份改副本，资产不动。
+> 代价是蓄力攻击 new 一次对象（GC），频率很低可接受；普通攻击不产生克隆 GC。如果要极致零 GC，可以预分配 23 个运行期槽位。
 
 **Q8：对象池怎么做的？为什么不直接 Instantiate？**
 > 投射物寿命 2 秒、射手连射、场上可能几十个，`Instantiate/Destroy` 每次都有堆分配和 GC。池子把分配前置，之后只有 `SetActive` 切换。用预制体名做 key，`Despawn` 只失活**禁止 Destroy**（否则池会空）。
@@ -196,7 +196,7 @@
 > 优点：订阅语法简单，Inspector 可见。代价：外部能 `Invoke` 也能 `= null` 清掉所有订阅。我们用纪律弥补：只有声明者自己 Invoke，退订严格在 `OnDisable`/`OnDestroy` 成对出现。如果重做，我会用 `event` + `EventHandler<T>`，或者用 `UniRx`/`R3`。
 
 **Q13：UI 怎么跟游戏状态同步？**
-> `GameManager.SwitchState` 触发 `OnGameStateChanged`，`UIFlowController` 是唯一订阅者，它负责打开/关闭 8 个面板。UI **从不主动推进流程**，只发请求（`StartMatch` / `ContinueFromResult`），由 Core 层决定能不能进。这样 UI 和流程逻辑解耦，加新面板只改 `UIFlowController` 一处。
+> `GameManager.SwitchState` 触发 `OnGameStateChanged`，`UIFlowController` 是唯一订阅者，它负责打开/关闭 7 个面板。UI **从不主动推进流程**，只发请求（`StartMatch` / `ContinueFromResult`），由 Core 层决定能不能进。这样 UI 和流程逻辑解耦，加新面板只改 `UIFlowController` 一处。
 
 **Q14：订阅为什么在 `Start` 而不是 `OnEnable`？**
 > 因为 `Start` 保证所有 `Awake` 已经执行完，此时其他单例的 `Instance` 一定非空。`OnEnable` 在 `Awake` 之后但**不能保证所有对象的 `Awake` 都跑完了**（尤其场景里有多个对象时顺序不保证），容易出现 `Instance == null` 的 NRE。
@@ -214,6 +214,7 @@
 
 **Q18：抓取为什么容易死锁？怎么解决的？**
 > 抓取是双向引用（`grabTarget` / `grabber`），如果一方被销毁或状态被强制切换，另一方会悬空。解决：① 抓取期间忽略两人 Collider，投完/挣脱后 `RestoreCollisionAfterThrow(victim, 0.6s)` 恢复；② 攻击键在"正在抓人"时直接丢弃，防止抓取态被攻击打断；③ 被抓方连打挣脱（`escapeMashThreshold = 8`）。
+> 2026-12-14 还修了抓取手感：抓取框从过大的 (1.8,1.2) 调到 (0.78,0.86)、保持距离 1.0 调到 0.65、保持高度 0.5，并换用 ChokeLift 中段动画，避免被抓者悬空。
 
 **Q19：受身（Tech）是什么？为什么要有？**
 > 被击飞、即将落地时按护盾键，角色会弹起并获得 0.5 秒无敌。这是高手防御手段，也是"深度"的体现——它让"被打飞"不是纯粹的被动，玩家还有操作空间。
@@ -232,14 +233,14 @@
 
 ### 4.4 工程化类
 
-**Q24：68 个向导是怎么组织的？会不会很乱？**
+**Q24：73 个向导是怎么组织的？会不会很乱？**
 > 三层：`MenuItem` 入口 → 静态方法入口（可被批处理 `-executeMethod` 调用）→ 核心逻辑（加载资产、改字段、`AssetDatabase.SaveAssets`、断言）。按里程碑命名（`M20StoryFlowVerifyWizard` / `M24RestartProbe`），每个向导只做一件事，验证类和构建类分开。
 
 **Q25：怎么保证向导跑完是对的？**
-> 断言式：跑完打印 `OK n / FAIL m`。`Application.isBatchMode` 下 FAIL > 0 就 `EditorApplication.Exit(1)`，能被 CI/脚本读到。实测 `M24RestartProbe` OK 11 / FAIL 0。
+> 断言式：跑完打印 `OK n / FAIL m`。`Application.isBatchMode` 下 FAIL > 0 就 `EditorApplication.Exit(1)`，能被 CI/脚本读到。历史实测 `M24RestartProbe` OK 11 / FAIL 0（2026-11，本次 12-15 未重跑）。
 
 **Q26：为什么 UI 皮肤用运行时自举，不用向导改场景？**
-> 用向导打开 `BattleTest.unity` 再保存，Unity 会重新序列化整个场景：**42353 行 → 58198 行，382 → 538 个 GameObject**（嵌套预制体被展开），回归风险不可接受。改成运行时给每个根 Canvas 挂组件，场景文件 0 改动。代价是编辑器里看不到效果，所以另做了离线预览向导。
+> 历史风险：2026-11 之前用向导打开 `BattleTest.unity` 再保存，Unity 会重新序列化整个场景：**42353 行 → 58198 行，382 → 538 个 GameObject**（嵌套预制体被展开），回归风险不可接受。所以皮肤用运行时自举。当前（2026-12-15 实测）场景经过 M29 瘦身 + UI 抽 Prefab，已是 **25709 行 / 745,976 B / 214 个 GameObject**，并保留 10 个 UI 面板 Prefab。代价仍是编辑器里看不到最终皮肤效果，所以另做了离线预览向导。
 
 **Q27：九宫格边角为什么会踩坑？**
 > Synty 素材的 `spriteBorder` 是**原图像素值**，不同素材差 5 倍（30px vs 150px）。直接 Sliced 会让小按钮的边角吃掉整个控件。换算 `pixelsPerUnitMultiplier = border / 期望边角屏幕尺寸`，再加 `ClampBorder`（边角 ≤ 控件短边 × 0.26），**且必须在 layout 算完之后调用**（否则短边是 0）。
@@ -285,6 +286,30 @@
 **Q40：如果在手机上加触屏，需要改什么？**
 > 三处：① `OnScreenStick` / `OnScreenButton` 的 `controlPath` 写成 `<Gamepad>/leftStick` / `<Gamepad>/buttonSouth`，它会**自建一个虚拟 Gamepad 设备**，现有绑定一行不改就能被触屏驱动；② `EventSystem` 从 `StandaloneInputModule` 换成 `InputSystemUIInputModule`（OnScreen 控件靠 UI 事件驱动）；③ 设备判定加"触屏"一档（本项目用 `GameManager.playerDevice` 0=键盘P1 / 1=键盘P2 / 2=手柄，可扩成 3=触屏）。本项目已经做了这套，`MobileTouchControls.cs`。
 
+### 4.6 为项目精读做准备（2026-12-15 代码核对后的口径）
+
+**先记住 8 个硬数字/口径，避免把旧文档讲错**：
+- 代码：运行时 140 文件 / 56293 行；编辑器 73 文件 / 24959 行；合计 213 / 81252 行。
+- 游戏状态 9 个（不是 10 个）；角色状态 13 个；Gameplay 输入动作 8 个；UIFlow 面板引用 7 个。
+- AttackData 37 个字段；23 个招式槽；TryAttack 正常攻击不克隆，只有蓄力路径克隆。
+- 判定框尺寸看 `AttackData.hitboxSize`（2026-12-14 14.8 修复），像素特效尺寸只做表现；`hitboxSize=0` 会零判定（无判定招式除外）。
+- 抓取框/保持距离在代码默认值 + 18 个角色/皮肤 prefab：`(0.78,0.86)` / offset `(0.36,0.90)` / hold `0.65` / height `0.5`。
+- 17 个 Action/Action<T> 字段（14 个事件 + RowListPanel.Row 的 3 个回调）；单例 10 个。
+- 73 个编辑器向导；197 个动画剪辑（174.6 MB）；41 个 Prefabs/ 预制体（Resources 另 18 个）。
+- `BattleTest.unity` 当前 25709 行 / 745,976 B / 214 GameObject；10 个 UI 面板已抽 Prefab。
+
+**四阶段精读路线（详细版见架构文档 §9.6）**：
+1. 数据与规则：`FighterData.cs` → `GameSettings.cs` → `StageData.cs` → `FD_*.asset`。
+2. 单角色内核：`FighterStateMachine` → `DamageSystem` → `Hitbox` / `HitboxEventRelay` / `Projectile` → `InputManager` / `PlayerInputBinding` → `FighterController`（按 9 个 region 读）。
+3. 一局流程：`GameManager` → `UIFlowController` → `MatchManager` → 相机/音频/特效。
+4. 外围系统：`CompetitionManager`（先读 `CompetitionTypes.cs`）→ `StoryDirector` → `ReplayRecorder/Store/Panel` → 各 UI 面板。
+
+**每个模块读完回答 6 问**：单一职责是什么？真相源在哪？入口在哪？退出/清理路径？改这里要同步哪些资产/prefab？怎么在 Play 里验证？
+
+**2026-12-14 的两个已修口径**（答辩时不要沿用旧结论）：
+- 判定框不再"特效尺寸即判定尺寸"，改由 `AttackData.hitboxSize` 决定，`HitboxEventRelay` 只在 `HasAttackFx` 时播特效。
+- 方向键+技能的前/后按 `isFacingRight` 翻转（`InputManager.ToFacingLocal`）；空中前后招才分 `aerialForward` / `aerialBack`，地面 Side 槽共用一个。
+
 ---
 
 ## 五、面试题：结合本项目回答（Unity/C# 高频）
@@ -294,7 +319,7 @@
 ### 5.1 C# 基础
 
 **委托与事件**
-> 委托是"方法的类型"，事件是"受保护的委托字段"。本项目 14 处事件字段用 `public Action<T>`（没加 `event`），因为要 Inspector 可见 + 语法简单；代价是外部能 Invoke。退订坑：匿名 lambda 无法 `-=`，`MatchManager` 用字典存委托引用来精确退订。
+> 委托是"方法的类型"，事件是"受保护的委托字段"。本项目 17 个 `Action`/`Action<T>` 字段用公共字段（没加 `event`；14 个事件 + RowListPanel.Row 的 3 个 UI 回调），因为要 Inspector 可见 + 语法简单；代价是外部能 Invoke。退订坑：匿名 lambda 无法 `-=`，`MatchManager` 用字典存委托引用来精确退订。
 
 **值类型 vs 引用类型**
 > `AttackData` 是 class → 共享引用 → 直接改会污染 SO 资产（这是我最惨的一个 bug）。`Perception` 是 `readonly struct` → AI 每帧构造不产生 GC。
@@ -324,7 +349,7 @@
 
 **动画系统**：Animator 的 Layer + Avatar Mask + 状态机的 `normalizedTime` + Animation Event + Root Motion。
 
-**AssetBundle / Addressables**：本项目没用（197 个剪辑全量打包是缺陷，138MB）。
+**AssetBundle / Addressables**：本项目没用（197 个剪辑全量打包是缺陷，174.6MB）。
 
 **内存**：`Resources.Load` 会全量进包；`AssetDatabase` 只在 Editor 可用。
 
@@ -334,7 +359,7 @@
 |---|---|---|
 | 单例 | 10 个（GameManager 等） | 全局状态多份，TimeScale 打架 |
 | 状态机 | `FighterStateMachine`(13) + `CPUPlayer`(8) | 一堆 bool 组合出非法状态 |
-| 观察者 | 14 个 `Action` 事件 | UI 每帧轮询，耦合且低效 |
+| 观察者 | 17 个 `Action`/`Action<T>` 字段（14 事件 + 3 UI 回调） | UI 每帧轮询，耦合且低效 |
 | 对象池 | `ObjectPooler` / `PixelFxSpawner` | 投射物频繁 GC |
 | 策略 | `SpecialKind` 六类必杀 | 每个角色写一份 `if (role == Knight)` |
 | 工厂 | `FighterSpawnService` / `Projectile.Spawn` | 生成逻辑散落各处 |
@@ -368,13 +393,13 @@
 3. **零分配**：预分配 List 复用、字典缓存委托、避免字符串插值。
 4. **图集**：UI 侧打了 1 个 SpriteAtlas（`Assets/_Game/Art/UI_Atlas.spriteatlas`）。**注意别把 Draw Call 的收益说成实测数字**——这块只做了图集化，没单独测过前后对比，被追问就如实说"未量化"。
 5. **动画压缩**：72MB → 40MB（关键帧精简 + 浮点精度）。
-6. **数据**：3.77 → 3.53 KB/帧，583 → 616 fps。
+6. **数据（2026-11 历史实测）**：3.77 → 3.53 KB/帧，583 → 616 fps。
 
 ### 5.6 团队协作 / 工程化
 
 - **版本控制**：git，工程和学习笔记分仓；二进制资产（.asset / .unity）不好 diff，所以靠向导保证可重现。
 - **代码规范**：namespace 按目录、事件 `OnXxx`、私有 `_camelCase`、注释用中文方括号段落。
-- **文档**：`Docs/` 下 30 份文档（架构/设计/API/排障/面试手册）。
+- **文档**：`Docs/` 下 29 份文档（架构/设计/API/排障/面试手册）。
 - **自动化**：批处理调向导 + 断言 + 退出码。
 
 ---
@@ -383,11 +408,11 @@
 
 > 三个短板，每个都带改法：
 >
-> **第一，`FighterController` 2670 行，六类职责耦合。** 移动、攻击、防御、抓取、表现、统计全在一个类里。改一处容易碰坏另一处，新人读起来很痛苦。改法是拆成 `MovementController` / `CombatResolver` / `DefenseController` / `GrabController` / `FighterStats` 五个组件，之间用事件通信。
+> **第一，`FighterController` 2706 行，六类职责耦合。** 移动、攻击、防御、抓取、表现、统计全在一个类里。改一处容易碰坏另一处，新人读起来很痛苦。改法是拆成 `MovementController` / `CombatResolver` / `DefenseController` / `GrabController` / `FighterStats` 五个组件，之间用事件通信。
 >
 > **第二，核心算法零单测。** 击飞公式、硬直映射、锦标赛对阵表、联赛排名都是纯逻辑，完全可以用 NUnit 测，但我当时优先做了功能。改公式的时候没有回归保护，只能靠手动玩。这是我最想补的一块。
 >
-> **第三，动画资源全量打包 138MB。** 应该改 Addressables 按需加载，尤其是赛事模式里很多角色根本不会出场。
+> **第三，动画资源全量打包 174.6MB（197 个剪辑）。** 应该改 Addressables 按需加载，尤其是赛事模式里很多角色根本不会出场。
 
 **再加一句加分项**："如果重做，我会在第一天就把 `DamageSystem` 和赛事对阵表写成纯函数 + 单测，因为这部分改了最容易出隐性 bug，而它最容易测。"
 
@@ -407,15 +432,15 @@
 
 | 问题 | 一句话答案 |
 |---|---|
-| 项目是什么 | 2D 平台格斗游戏，5.9 万行，6 角色 5 舞台 6 赛事 |
+| 项目是什么 | 2D 平台格斗游戏，8.1 万行，6 角色 5 舞台 6 赛事 |
 | 技术栈 | Unity 2022.3.62f3 / C# / Input System 1.14.2 / URP |
 | 架构分层 | Data（SO）→ Character/Combat（内核）→ Core（编排）→ UI |
 | 核心设计 1 | 判定由动画事件驱动（美术可调 + 视觉同步） |
 | 核心设计 2 | 逻辑状态机自己写，13 态 + 集中转换表 |
 | 核心设计 3 | AI 只能走 public 方法，与玩家同入口 |
-| 核心设计 4 | 68 个编辑器向导，可重跑 + 断言 |
+| 核心设计 4 | 73 个编辑器向导，可重跑 + 断言 |
 | 最难 bug | AttackData 是 class，改了污染 SO 资产 |
 | 最坑机制 | OnTriggerEnter2D 边沿触发，要强制翻转 collider |
 | 性能数据 | GC 3.77→3.53 KB/帧，583→616 fps，动画 72→40MB |
-| 最大不足 | FighterController 2670 行 + 零单测 |
+| 最大不足 | FighterController 2706 行 + 零单测 |
 | 如果要改 | 拆类、补单测、动画 Addressables |
